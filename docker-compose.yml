@@ -1,0 +1,56 @@
+# Ambiente local.
+#   subir:    docker compose up -d --build --wait
+#   derrubar: docker compose down        (-v apaga os dados e reaplica o schema na próxima subida)
+services:
+    postgres:
+        image: postgres:17
+        environment:
+            POSTGRES_USER: conciliacao
+            POSTGRES_PASSWORD: conciliacao
+            POSTGRES_DB: conciliacao
+        ports:
+            - 5432:5432
+        volumes:
+            - pg-data:/var/lib/postgresql/data
+            - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U conciliacao"]
+            interval: 2s
+            timeout: 5s
+            retries: 15
+
+    redis:
+        image: redis:7-alpine
+        ports:
+            - 6379:6379
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 2s
+            timeout: 5s
+            retries: 15
+
+    api:
+        build: ./backend
+        ports:
+            - 3040:3040
+        environment:
+            PORT: 3040
+            LOG_LEVEL: ${LOG_LEVEL:-info}
+            DATABASE_URL: postgresql://conciliacao:conciliacao@postgres:5432/conciliacao
+            REDIS_URL: redis://redis:6379
+            CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-60}
+            REFUND_MAX_ANTIFRAUD_SCORE: ${REFUND_MAX_ANTIFRAUD_SCORE:-70}
+            API_KEYS: ${API_KEYS}
+        depends_on:
+            postgres:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+        healthcheck:
+            test: ["CMD", "wget", "-qO-", "http://localhost:3040/health"]
+            interval: 10s
+            timeout: 3s
+            retries: 10
+
+volumes:
+    pg-data:
