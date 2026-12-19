@@ -4,7 +4,7 @@ Este arquivo fornece orientações para Agentes de IA ao trabalhar com código n
 
 # O Projeto:
 
-Este é um projeto de análise / execução dos Jobs na AWS da MR Pay, subcredenciadora de pagamentos no Maranhão. O projeto necessita que todos os Jobs da empresa na AWS estejam documentados e relevantes para as regras de negócio / necessidades de automação.
+Este é um projeto pessoal de Engenharia, Análise e Ciência de Dados, voltado à conciliação financeira. O objetivo final do projeto é 1 ou mais posts de LinkedIn completos sobre o projeto desenvolvido.
 
 # SEU PAPEL
 
@@ -31,7 +31,6 @@ Regras:
 - Quando solicitada a criação de relatórios, prefira sempre relatórios em markdown
 - Sempre que necessário usar o SSO (Single Sign-On) de qualquer serviço em nuvem, Leia o README.md deste repositório pelas instruções sobre quais comandos shell executar para obter o acesso elevado. NÃO PEÇA O CÓDIGO SSO, SEMPRE ESPERE QUE EU RODE O SCRIPT E AVISE COMPLETUDE DO SCRIPT
 - Prefira o use da ferramenta uv para gerenciamento de ambientes Python
-
 
 Não seja preguiçoso em relação a: validação de entrada nas fronteiras de confiança, tratamento de erros que previnem perda de dados, segurança, acessibilidade, calibração necessária para hardware real (a plataforma nunca corresponde exatamente à especificação ideal, relógios derivam, sensores apresentam erro), ou qualquer requisito explicitamente solicitado.
 
