@@ -1,0 +1,997 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "Reconciliation API — Ingestion",
+        "version": "1.0.0",
+        "description": "Data ingestion for a receivables reconciliation service (sales, receivables and adjustments), isolated per tenant.\n\n- **Authentication:** OAuth2 client credentials. `POST /oauth/token` returns a Bearer token tied to the client's tenant; send it as `Authorization: Bearer <token>`. In Swagger, use **Authorize** with the client_id and client_secret.\n- **Values:** integers in cents (`*Cents`). Dates as `YYYY-MM-DD`; `saleDate` as ISO 8601 with offset (returned in UTC).\n- **Batches:** every POST takes an array of 1 to 500 items; the whole batch is validated before storing (one invalid item = 400 and nothing stored).\n- **Idempotency:** an item's identity is its id within the tenant. Identical resend = `duplicates`; same id with different content = `conflicts` (the first version is kept).\n- **Strict contract:** unknown field, wrong type or broken rule = 400 with `errors` per field.\n- **No referential integrity, on purpose:** a receivable or adjustment for a missing sale is accepted, because that mismatch is what reconciliation reports. Exception: `REFUND` (see adjustments)."
+    },
+    "servers": [
+        {
+            "url": "http://localhost:3040",
+            "description": "Local (docker compose)"
+        }
+    ],
+    "tags": [
+        {
+            "name": "Auth",
+            "description": "OAuth2 client credentials"
+        },
+        {
+            "name": "Sales",
+            "description": "Sales"
+        },
+        {
+            "name": "Receivables",
+            "description": "Receivables (installments)"
+        },
+        {
+            "name": "Adjustments",
+            "description": "Refunds, cancellations and contestations"
+        },
+        {
+            "name": "Health",
+            "description": "API health"
+        }
+    ],
+    "components": {
+        "securitySchemes": {
+            "oauth2": {
+                "type": "oauth2",
+                "flows": {
+                    "clientCredentials": {
+                        "tokenUrl": "/oauth/token",
+                        "scopes": {}
+                    }
+                }
+            }
+        },
+        "schemas": {
+            "BatchResult": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/BatchResult",
+                "type": "object",
+                "properties": {
+                    "received": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "inserted": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Ids stored now"
+                    },
+                    "duplicates": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Same id and same content as a previous request: nothing changed"
+                    },
+                    "conflicts": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Same id with different content: the first version was kept"
+                    }
+                },
+                "required": [
+                    "received",
+                    "inserted",
+                    "duplicates",
+                    "conflicts"
+                ],
+                "additionalProperties": false
+            },
+            "Problem": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/Problem",
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "errors": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "field": {
+                                    "type": "string"
+                                },
+                                "message": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "field",
+                                "message"
+                            ],
+                            "additionalProperties": false
+                        }
+                    }
+                },
+                "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail"
+                ],
+                "additionalProperties": false,
+                "description": "RFC 9457. On 400/422, `errors` has one entry per invalid field."
+            },
+            "RefundAdjustment": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/RefundAdjustment",
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "REFUND"
+                    },
+                    "adjustmentId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "saleId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                        "description": "Adjusted sale"
+                    },
+                    "adjustmentDate": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                        "description": "Date YYYY-MM-DD"
+                    },
+                    "amountCents": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10000000000000,
+                        "description": "Integer amount in cents"
+                    }
+                },
+                "required": [
+                    "type",
+                    "adjustmentId",
+                    "saleId",
+                    "adjustmentDate",
+                    "amountCents"
+                ],
+                "additionalProperties": false,
+                "description": "Amount refunded to the cardholder (the bank does not charge the customer). Accepted only if the sale exists in the tenant, passed antifraud (antifraudScore <= limit) and, for cards, was 3DS-authenticated; otherwise 422."
+            },
+            "CancellationAdjustment": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/CancellationAdjustment",
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "CANCELLATION"
+                    },
+                    "adjustmentId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "saleId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                        "description": "Adjusted sale"
+                    },
+                    "adjustmentDate": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                        "description": "Date YYYY-MM-DD"
+                    },
+                    "amountCents": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10000000000000,
+                        "description": "Integer amount in cents"
+                    }
+                },
+                "required": [
+                    "type",
+                    "adjustmentId",
+                    "saleId",
+                    "adjustmentDate",
+                    "amountCents"
+                ],
+                "additionalProperties": false,
+                "description": "Purchase cancelled: the remaining installments go back to the merchant. amountCents = amount returned."
+            },
+            "ContestationAdjustment": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/ContestationAdjustment",
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "CONTESTATION"
+                    },
+                    "adjustmentId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "saleId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                        "description": "Adjusted sale"
+                    },
+                    "adjustmentDate": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                        "description": "Date YYYY-MM-DD"
+                    },
+                    "amountCents": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10000000000000,
+                        "description": "Integer amount in cents"
+                    },
+                    "contestedBy": {
+                        "type": "string",
+                        "enum": [
+                            "ACQUIRER",
+                            "CARD_BRAND",
+                            "CARDHOLDER",
+                            "ISSUER",
+                            "OTHER"
+                        ]
+                    }
+                },
+                "required": [
+                    "type",
+                    "adjustmentId",
+                    "saleId",
+                    "adjustmentDate",
+                    "amountCents",
+                    "contestedBy"
+                ],
+                "additionalProperties": false,
+                "description": "Transaction disputed in the financial flow. amountCents = disputed amount."
+            },
+            "Adjustment": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/Adjustment",
+                "oneOf": [
+                    {
+                        "$ref": "#/components/schemas/RefundAdjustment"
+                    },
+                    {
+                        "$ref": "#/components/schemas/CancellationAdjustment"
+                    },
+                    {
+                        "$ref": "#/components/schemas/ContestationAdjustment"
+                    }
+                ]
+            },
+            "PostAdjustmentsRequest": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/PostAdjustmentsRequest",
+                "minItems": 1,
+                "maxItems": 500,
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/Adjustment"
+                }
+            },
+            "CreateTokenRequest": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/CreateTokenRequest",
+                "type": "object",
+                "properties": {
+                    "grant_type": {
+                        "type": "string",
+                        "const": "client_credentials"
+                    },
+                    "client_id": {
+                        "description": "Optional if sent via HTTP Basic",
+                        "type": "string"
+                    },
+                    "client_secret": {
+                        "description": "Optional if sent via HTTP Basic",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "grant_type"
+                ],
+                "additionalProperties": false,
+                "description": "RFC 6749 §4.4. Credentials in the body or in HTTP Basic."
+            },
+            "TokenResponse": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/TokenResponse",
+                "type": "object",
+                "properties": {
+                    "access_token": {
+                        "type": "string",
+                        "description": "JWT (HS256) with the tenant; send it as `Authorization: Bearer <token>`"
+                    },
+                    "token_type": {
+                        "type": "string",
+                        "const": "Bearer"
+                    },
+                    "expires_in": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991,
+                        "description": "Seconds until expiration"
+                    }
+                },
+                "required": [
+                    "access_token",
+                    "token_type",
+                    "expires_in"
+                ],
+                "additionalProperties": false
+            },
+            "OAuthError": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/OAuthError",
+                "type": "object",
+                "properties": {
+                    "error": {
+                        "type": "string",
+                        "enum": [
+                            "invalid_request",
+                            "invalid_client",
+                            "unsupported_grant_type"
+                        ]
+                    },
+                    "error_description": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "error",
+                    "error_description"
+                ],
+                "additionalProperties": false,
+                "description": "RFC 6749 §5.2 error."
+            },
+            "Receivable": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/Receivable",
+                "type": "object",
+                "properties": {
+                    "receivableId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "saleId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "installmentNumber": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 12
+                    },
+                    "expectedDate": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                        "description": "Date YYYY-MM-DD"
+                    },
+                    "paidDate": {
+                        "description": "Absent = not paid yet",
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "grossAmountCents": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10000000000000,
+                        "description": "Integer amount in cents"
+                    },
+                    "feeAmountCents": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000000000,
+                        "description": "Fee withheld, in cents"
+                    },
+                    "netAmountCents": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10000000000000,
+                        "description": "Integer amount in cents"
+                    },
+                    "bankCode": {
+                        "type": "string",
+                        "pattern": "^\\d{3}$",
+                        "description": "Bank COMPE code"
+                    }
+                },
+                "required": [
+                    "receivableId",
+                    "saleId",
+                    "installmentNumber",
+                    "expectedDate",
+                    "grossAmountCents",
+                    "feeAmountCents",
+                    "netAmountCents",
+                    "bankCode"
+                ],
+                "additionalProperties": false,
+                "description": "Installment to be received. The API requires neither that the sale exists nor that net = gross - fee: those mismatches are what reconciliation detects."
+            },
+            "PostReceivablesRequest": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/PostReceivablesRequest",
+                "minItems": 1,
+                "maxItems": 500,
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/Receivable"
+                }
+            },
+            "Sale": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/Sale",
+                "type": "object",
+                "properties": {
+                    "saleId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "merchantCnpj": {
+                        "type": "string",
+                        "pattern": "^\\d{14}$"
+                    },
+                    "saleDate": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                        "description": "ISO 8601 with offset (e.g. 2026-12-01T14:30:00-03:00); returned in UTC"
+                    },
+                    "paymentMethod": {
+                        "type": "string",
+                        "enum": [
+                            "DEBIT",
+                            "CREDIT",
+                            "PIX"
+                        ]
+                    },
+                    "cardBrand": {
+                        "description": "Required for DEBIT/CREDIT; absent for PIX",
+                        "type": "string",
+                        "enum": [
+                            "VISA",
+                            "MASTERCARD",
+                            "ELO",
+                            "AMEX"
+                        ]
+                    },
+                    "installments": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 12,
+                        "description": "DEBIT and PIX: always 1"
+                    },
+                    "grossAmountCents": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10000000000000,
+                        "description": "Integer amount in cents"
+                    },
+                    "mdrBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2000,
+                        "description": "Contracted MDR rate in basis points (299 = 2.99%)"
+                    },
+                    "antifraudScore": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100,
+                        "description": "Antifraud score at authorization (0-100; higher = riskier)"
+                    },
+                    "threeDsAuthenticated": {
+                        "description": "3DS authentication at authorization. Required for DEBIT/CREDIT; absent for PIX",
+                        "type": "boolean"
+                    },
+                    "bankCode": {
+                        "type": "string",
+                        "pattern": "^\\d{3}$",
+                        "description": "Bank COMPE code"
+                    }
+                },
+                "required": [
+                    "saleId",
+                    "merchantCnpj",
+                    "saleDate",
+                    "paymentMethod",
+                    "installments",
+                    "grossAmountCents",
+                    "mdrBps",
+                    "antifraudScore",
+                    "bankCode"
+                ],
+                "additionalProperties": false
+            },
+            "PostSalesRequest": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/PostSalesRequest",
+                "minItems": 1,
+                "maxItems": 500,
+                "type": "array",
+                "items": {
+                    "$ref": "#/components/schemas/Sale"
+                }
+            },
+            "SaleDetail": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "$id": "#/components/schemas/SaleDetail",
+                "type": "object",
+                "properties": {
+                    "saleId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "merchantCnpj": {
+                        "type": "string",
+                        "pattern": "^\\d{14}$"
+                    },
+                    "saleDate": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                        "description": "ISO 8601 with offset (e.g. 2026-12-01T14:30:00-03:00); returned in UTC"
+                    },
+                    "paymentMethod": {
+                        "type": "string",
+                        "enum": [
+                            "DEBIT",
+                            "CREDIT",
+                            "PIX"
+                        ]
+                    },
+                    "cardBrand": {
+                        "description": "Required for DEBIT/CREDIT; absent for PIX",
+                        "type": "string",
+                        "enum": [
+                            "VISA",
+                            "MASTERCARD",
+                            "ELO",
+                            "AMEX"
+                        ]
+                    },
+                    "installments": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 12,
+                        "description": "DEBIT and PIX: always 1"
+                    },
+                    "grossAmountCents": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10000000000000,
+                        "description": "Integer amount in cents"
+                    },
+                    "mdrBps": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2000,
+                        "description": "Contracted MDR rate in basis points (299 = 2.99%)"
+                    },
+                    "antifraudScore": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100,
+                        "description": "Antifraud score at authorization (0-100; higher = riskier)"
+                    },
+                    "threeDsAuthenticated": {
+                        "description": "3DS authentication at authorization. Required for DEBIT/CREDIT; absent for PIX",
+                        "type": "boolean"
+                    },
+                    "bankCode": {
+                        "type": "string",
+                        "pattern": "^\\d{3}$",
+                        "description": "Bank COMPE code"
+                    },
+                    "receivables": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Receivable"
+                        }
+                    },
+                    "adjustments": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Adjustment"
+                        }
+                    }
+                },
+                "required": [
+                    "saleId",
+                    "merchantCnpj",
+                    "saleDate",
+                    "paymentMethod",
+                    "installments",
+                    "grossAmountCents",
+                    "mdrBps",
+                    "antifraudScore",
+                    "bankCode",
+                    "receivables",
+                    "adjustments"
+                ],
+                "additionalProperties": false
+            }
+        }
+    },
+    "paths": {
+        "/health": {
+            "get": {
+                "tags": [
+                    "Health"
+                ],
+                "summary": "Health of the API, Postgres and Redis",
+                "responses": {
+                    "200": {
+                        "description": "Postgres ok (Redis may be unavailable: the cache fails open)"
+                    },
+                    "503": {
+                        "description": "Postgres unavailable"
+                    }
+                }
+            }
+        },
+        "/oauth/token": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Get an access token (client credentials)",
+                "description": "Credentials in the form body or via HTTP Basic (`client_id:client_secret`). Errors follow RFC 6749.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateTokenRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Token issued",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TokenResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_request or unsupported_grant_type",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OAuthError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "invalid_client",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OAuthError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/sales": {
+            "post": {
+                "tags": [
+                    "Sales"
+                ],
+                "summary": "Register a batch of sales",
+                "description": "DEBIT and PIX: installments = 1. cardBrand and threeDsAuthenticated are required for DEBIT/CREDIT and absent for PIX.",
+                "security": [
+                    {
+                        "oauth2": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PostSalesRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Result per id",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BatchResult"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Contract violation. `errors` lists each field with the item index in the batch (e.g. `3.grossAmountCents`)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired Bearer token",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Body larger than 1 MB",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/sales/{saleId}": {
+            "get": {
+                "tags": [
+                    "Sales"
+                ],
+                "summary": "Get a sale with its receivables and adjustments",
+                "security": [
+                    {
+                        "oauth2": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "saleId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sale found (Redis cache with TTL; invalidated when a new receivable or adjustment arrives)",
+                        "headers": {
+                            "X-Cache": {
+                                "description": "HIT or MISS",
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "HIT",
+                                        "MISS"
+                                    ]
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SaleDetail"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Contract violation. `errors` lists each field with the item index in the batch (e.g. `3.grossAmountCents`)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired Bearer token",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Sale does not exist in this tenant",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/receivables": {
+            "post": {
+                "tags": [
+                    "Receivables"
+                ],
+                "summary": "Register a batch of receivables",
+                "description": "Accepts receivables for sales not sent yet (reconciliation reports them).",
+                "security": [
+                    {
+                        "oauth2": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PostReceivablesRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Result per id",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BatchResult"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Contract violation. `errors` lists each field with the item index in the batch (e.g. `3.grossAmountCents`)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired Bearer token",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Body larger than 1 MB",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/adjustments": {
+            "post": {
+                "tags": [
+                    "Adjustments"
+                ],
+                "summary": "Register a batch of adjustments",
+                "description": "`type`: REFUND (refund to the cardholder), CANCELLATION (remaining installments go back to the merchant) or CONTESTATION (requires contestedBy). A REFUND is accepted only if the sale exists, passed antifraud and, for cards, was 3DS-authenticated.",
+                "security": [
+                    {
+                        "oauth2": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PostAdjustmentsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Result per id",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BatchResult"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Contract violation. `errors` lists each field with the item index in the batch (e.g. `3.grossAmountCents`)",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing, invalid or expired Bearer token",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Body larger than 1 MB",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Ineligible REFUND. `errors` has the item index and the reason; nothing in the batch is stored",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

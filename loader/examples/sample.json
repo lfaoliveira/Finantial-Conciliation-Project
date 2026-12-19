@@ -1,0 +1,17 @@
+{
+    "sales": [
+        { "saleId": "EX-V-1", "merchantCnpj": "12345678000195", "saleDate": "2026-12-01T14:30:00-03:00", "paymentMethod": "CREDIT", "cardBrand": "VISA", "installments": 2, "grossAmountCents": 20000, "mdrBps": 299, "antifraudScore": 12, "threeDsAuthenticated": true, "bankCode": "001" },
+        { "saleId": "EX-V-2", "merchantCnpj": "12345678000195", "saleDate": "2026-12-01T15:00:00-03:00", "paymentMethod": "PIX", "installments": 1, "grossAmountCents": 5000, "mdrBps": 99, "antifraudScore": 5, "bankCode": "260" },
+        { "saleId": "EX-V-3", "merchantCnpj": "98765432000110", "saleDate": "2026-12-02T09:10:00-03:00", "paymentMethod": "DEBIT", "cardBrand": "ELO", "installments": 1, "grossAmountCents": 8990, "mdrBps": 149, "antifraudScore": 40, "threeDsAuthenticated": true, "bankCode": "341" }
+    ],
+    "receivables": [
+        { "receivableId": "EX-R-1-1", "saleId": "EX-V-1", "installmentNumber": 1, "expectedDate": "2026-12-31", "paidDate": "2026-12-31", "grossAmountCents": 10000, "feeAmountCents": 299, "netAmountCents": 9701, "bankCode": "001" },
+        { "receivableId": "EX-R-1-2", "saleId": "EX-V-1", "installmentNumber": 2, "expectedDate": "2027-01-30", "grossAmountCents": 10000, "feeAmountCents": 299, "netAmountCents": 9701, "bankCode": "001" },
+        { "receivableId": "EX-R-3-1", "saleId": "EX-V-3", "installmentNumber": 1, "expectedDate": "2026-12-03", "paidDate": "2026-12-03", "grossAmountCents": 8990, "feeAmountCents": 134, "netAmountCents": 8856, "bankCode": "341" }
+    ],
+    "adjustments": [
+        { "type": "REFUND", "adjustmentId": "EX-A-1", "saleId": "EX-V-2", "adjustmentDate": "2026-12-02", "amountCents": 5000 },
+        { "type": "CANCELLATION", "adjustmentId": "EX-A-2", "saleId": "EX-V-1", "adjustmentDate": "2026-12-15", "amountCents": 9701 },
+        { "type": "CONTESTATION", "adjustmentId": "EX-A-3", "saleId": "EX-V-3", "adjustmentDate": "2026-12-20", "amountCents": 8990, "contestedBy": "CARDHOLDER" }
+    ]
+}

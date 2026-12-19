@@ -1,0 +1,28 @@
+info:
+  name: "Ineligible REFUND (422)"
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/adjustments"
+  body:
+    type: json
+    data: |-
+      [{ "type": "REFUND", "adjustmentId": "BRU-A-X", "saleId": "BRU-V-MISSING", "adjustmentDate": "2026-12-02", "amountCents": 100 }]
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "422"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  REFUND for a missing sale (or one rejected by antifraud, or a card sale without 3DS): 422 with the reason per item.

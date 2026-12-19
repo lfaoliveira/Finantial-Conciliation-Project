@@ -1,0 +1,34 @@
+info:
+  name: "Register adjustments"
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/adjustments"
+  body:
+    type: json
+    data: |-
+      [
+        { "type": "REFUND", "adjustmentId": "BRU-A-1", "saleId": "BRU-V-2", "adjustmentDate": "2026-12-02", "amountCents": 5000 },
+        { "type": "CANCELLATION", "adjustmentId": "BRU-A-2", "saleId": "{{saleId}}", "adjustmentDate": "2026-12-15", "amountCents": 9701 },
+        { "type": "CONTESTATION", "adjustmentId": "BRU-A-3", "saleId": "{{saleId}}", "adjustmentDate": "2026-12-20", "amountCents": 10000, "contestedBy": "CARDHOLDER" }
+      ]
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  Types: REFUND (refund to the cardholder), CANCELLATION (remaining installments go back to the merchant) and
+  CONTESTATION (requires `contestedBy`). A REFUND is accepted only if the sale exists, has antifraudScore <= limit and,
+  for cards, 3DS; otherwise 422 and nothing in the batch is stored. Run "Register sales" first.

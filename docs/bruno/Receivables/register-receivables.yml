@@ -1,0 +1,50 @@
+info:
+  name: "Register receivables"
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/receivables"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "receivableId": "BRU-R-1",
+          "saleId": "{{saleId}}",
+          "installmentNumber": 1,
+          "expectedDate": "2026-12-31",
+          "paidDate": "2026-12-31",
+          "grossAmountCents": 10000,
+          "feeAmountCents": 299,
+          "netAmountCents": 9701,
+          "bankCode": "001"
+        },
+        {
+          "receivableId": "BRU-R-2",
+          "saleId": "{{saleId}}",
+          "installmentNumber": 2,
+          "expectedDate": "2027-01-30",
+          "grossAmountCents": 10000,
+          "feeAmountCents": 299,
+          "netAmountCents": 9701,
+          "bankCode": "001"
+        }
+      ]
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  Installments to be received. A receivable for a missing sale is accepted: it is a mismatch that reconciliation reports.

@@ -1,0 +1,39 @@
+info:
+  name: "Get token"
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/oauth/token"
+  body:
+    type: form-urlencoded
+    data:
+      - name: grant_type
+        value: "client_credentials"
+      - name: client_id
+        value: "{{clientId}}"
+      - name: client_secret
+        value: "{{clientSecret}}"
+  auth: none
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        bru.setVar("accessToken", res.body.access_token);
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  OAuth2 client credentials. Run this request first: the `access_token` goes into the `accessToken` variable, used as
+  the collection's Bearer token. `clientSecret` is a secret environment variable (set it in Bruno; it is not saved
+  to the file).

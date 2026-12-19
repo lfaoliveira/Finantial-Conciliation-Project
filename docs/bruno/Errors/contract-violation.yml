@@ -1,0 +1,28 @@
+info:
+  name: "Contract violation (400)"
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/sales"
+  body:
+    type: json
+    data: |-
+      [{ "saleId": "BRU V 1", "paymentMethod": "PIX", "installments": 3, "grossAmountCents": 10.5, "discount": 1 }]
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "400"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  Contract violations: `errors` has one entry per field, with the index in the batch (e.g. `0.grossAmountCents`).

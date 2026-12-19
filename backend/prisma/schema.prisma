@@ -1,0 +1,97 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Amounts are in cents (BigInt); the repositories convert them to number (values up to 10^13 fit in 2^53).
+// No relations between the tables on purpose: a receivable/adjustment without a sale is a mismatch that
+// reconciliation detects, not an input error. payloadHash = sha256 of the validated item (tells an identical
+// resend apart from a conflict). Rules Prisma cannot express (CHECKs) live in the migration SQL.
+
+enum PaymentMethod {
+  DEBIT
+  CREDIT
+  PIX
+}
+
+enum CardBrand {
+  VISA
+  MASTERCARD
+  ELO
+  AMEX
+}
+
+enum AdjustmentType {
+  REFUND
+  CANCELLATION
+  CONTESTATION
+}
+
+enum ContestedBy {
+  ACQUIRER
+  CARD_BRAND
+  CARDHOLDER
+  ISSUER
+  OTHER
+}
+
+model Sale {
+  tenantId             String        @map("tenant_id")
+  saleId               String        @map("sale_id")
+  merchantCnpj         String        @map("merchant_cnpj") @db.Char(14)
+  saleDate             DateTime      @map("sale_date") @db.Timestamptz(3)
+  paymentMethod        PaymentMethod @map("payment_method")
+  cardBrand            CardBrand?    @map("card_brand")
+  installments         Int           @db.SmallInt
+  grossAmountCents     BigInt        @map("gross_amount_cents")
+  mdrBps               Int           @map("mdr_bps") @db.SmallInt
+  antifraudScore       Int           @map("antifraud_score") @db.SmallInt
+  threeDsAuthenticated Boolean?      @map("three_ds_authenticated")
+  bankCode             String        @map("bank_code") @db.Char(3)
+  payloadHash          String        @map("payload_hash") @db.Char(64)
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([tenantId, saleId])
+  @@map("sales")
+}
+
+model Receivable {
+  tenantId          String    @map("tenant_id")
+  receivableId      String    @map("receivable_id")
+  saleId            String    @map("sale_id")
+  installmentNumber Int       @map("installment_number") @db.SmallInt
+  expectedDate      DateTime  @map("expected_date") @db.Date
+  paidDate          DateTime? @map("paid_date") @db.Date
+  grossAmountCents  BigInt    @map("gross_amount_cents")
+  feeAmountCents    BigInt    @map("fee_amount_cents")
+  netAmountCents    BigInt    @map("net_amount_cents")
+  bankCode          String    @map("bank_code") @db.Char(3)
+  payloadHash       String    @map("payload_hash") @db.Char(64)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([tenantId, receivableId])
+  @@index([tenantId, saleId])
+  @@map("receivables")
+}
+
+model Adjustment {
+  tenantId       String         @map("tenant_id")
+  adjustmentId   String         @map("adjustment_id")
+  type           AdjustmentType
+  saleId         String         @map("sale_id")
+  adjustmentDate DateTime       @map("adjustment_date") @db.Date
+  amountCents    BigInt         @map("amount_cents")
+  contestedBy    ContestedBy?   @map("contested_by")
+  payloadHash    String         @map("payload_hash") @db.Char(64)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([tenantId, adjustmentId])
+  @@index([tenantId, saleId])
+  @@map("adjustments")
+}

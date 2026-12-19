@@ -1,0 +1,57 @@
+info:
+  name: "Register sales"
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/sales"
+  body:
+    type: json
+    data: |-
+      [
+        {
+          "saleId": "{{saleId}}",
+          "merchantCnpj": "12345678000195",
+          "saleDate": "2026-12-01T14:30:00-03:00",
+          "paymentMethod": "CREDIT",
+          "cardBrand": "MASTERCARD",
+          "installments": 2,
+          "grossAmountCents": 20000,
+          "mdrBps": 299,
+          "antifraudScore": 15,
+          "threeDsAuthenticated": true,
+          "bankCode": "001"
+        },
+        {
+          "saleId": "BRU-V-2",
+          "merchantCnpj": "12345678000195",
+          "saleDate": "2026-12-01T15:00:00-03:00",
+          "paymentMethod": "PIX",
+          "installments": 1,
+          "grossAmountCents": 5000,
+          "mdrBps": 99,
+          "antifraudScore": 5,
+          "bankCode": "260"
+        }
+      ]
+  auth: inherit
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.received
+      operator: eq
+      value: "2"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  Batch of 1 to 500 sales. Running it again returns the ids in `duplicates` (idempotent).
+  The same id with different content goes to `conflicts` and the first version is kept.

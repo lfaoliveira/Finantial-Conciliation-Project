@@ -1,0 +1,10 @@
+name: Local
+variables:
+  - name: baseUrl
+    value: "http://localhost:3040"
+  - name: clientId
+    value: "tenant-a"
+  - name: saleId
+    value: "BRU-V-1"
+  - secret: true
+    name: clientSecret
