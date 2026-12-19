@@ -1,0 +1,6 @@
+allowBuilds:
+  # swagger-ui-express telemetry; no need to run it
+  "@scarf/scarf": false
+  # downloads the schema engine used by `prisma migrate`
+  "@prisma/engines": true
+  prisma: true

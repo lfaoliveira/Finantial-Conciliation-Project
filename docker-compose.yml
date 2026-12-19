@@ -12,7 +12,6 @@ services:
             - 5432:5432
         volumes:
             - pg-data:/var/lib/postgresql/data
-            - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
         healthcheck:
             test: ["CMD-SHELL", "pg_isready -U reconciliation"]
             interval: 2s
@@ -40,7 +39,9 @@ services:
             REDIS_URL: redis://redis:6379
             CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-60}
             REFUND_MAX_ANTIFRAUD_SCORE: ${REFUND_MAX_ANTIFRAUD_SCORE:-70}
-            API_KEYS: ${API_KEYS}
+            OAUTH_CLIENTS: ${OAUTH_CLIENTS}
+            JWT_SECRET: ${JWT_SECRET}
+            TOKEN_TTL_SECONDS: ${TOKEN_TTL_SECONDS:-3600}
         depends_on:
             postgres:
                 condition: service_healthy
