@@ -1,20 +1,20 @@
-# Ambiente local.
-#   subir:    docker compose up -d --build --wait
-#   derrubar: docker compose down        (-v apaga os dados e reaplica o schema na próxima subida)
+# Local environment.
+#   up:   docker compose up -d --build --wait
+#   down: docker compose down        (-v wipes the data and re-applies the schema on the next start)
 services:
     postgres:
         image: postgres:17
         environment:
-            POSTGRES_USER: conciliacao
-            POSTGRES_PASSWORD: conciliacao
-            POSTGRES_DB: conciliacao
+            POSTGRES_USER: reconciliation
+            POSTGRES_PASSWORD: reconciliation
+            POSTGRES_DB: reconciliation
         ports:
             - 5432:5432
         volumes:
             - pg-data:/var/lib/postgresql/data
             - ./backend/db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
         healthcheck:
-            test: ["CMD-SHELL", "pg_isready -U conciliacao"]
+            test: ["CMD-SHELL", "pg_isready -U reconciliation"]
             interval: 2s
             timeout: 5s
             retries: 15
@@ -36,7 +36,7 @@ services:
         environment:
             PORT: 3040
             LOG_LEVEL: ${LOG_LEVEL:-info}
-            DATABASE_URL: postgresql://conciliacao:conciliacao@postgres:5432/conciliacao
+            DATABASE_URL: postgresql://reconciliation:reconciliation@postgres:5432/reconciliation
             REDIS_URL: redis://redis:6379
             CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-60}
             REFUND_MAX_ANTIFRAUD_SCORE: ${REFUND_MAX_ANTIFRAUD_SCORE:-70}
