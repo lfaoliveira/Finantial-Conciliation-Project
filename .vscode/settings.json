@@ -1,3 +1,4 @@
 {
-    "[typescript]": { "editor.defaultFormatter": "biomejs.biome" }
+    "[typescript]": { "editor.defaultFormatter": "biomejs.biome" },
+    "biome.configurationPath": "./backend/biome.json"
 }

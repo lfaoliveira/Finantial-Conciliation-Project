@@ -23,11 +23,17 @@ export const adjustmentSchema = z
             description:
                 "Amount refunded to the cardholder (the bank does not charge the customer). Accepted only if the sale exists in the tenant, passed antifraud (antifraudScore <= limit) and, for cards, was 3DS-authenticated; otherwise 422.",
         }),
-        z.strictObject({ type: z.literal("CANCELLATION"), ...commonFields, description }).meta({
-            id: "CancellationAdjustment",
-            description:
-                "Purchase cancelled: the remaining installments go back to the merchant. amountCents = amount returned.",
-        }),
+        z
+            .strictObject({
+                type: z.literal("CANCELLATION"),
+                ...commonFields,
+                description,
+            })
+            .meta({
+                id: "CancellationAdjustment",
+                description:
+                    "Purchase cancelled: the remaining installments go back to the merchant. amountCents = amount returned.",
+            }),
         z
             .strictObject({
                 type: z.literal("CONTESTATION"),
