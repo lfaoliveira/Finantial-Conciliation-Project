@@ -163,6 +163,46 @@
                         "exclusiveMinimum": 0,
                         "maximum": 10000000000000,
                         "description": "Integer amount in cents"
+                    },
+                    "description": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                            },
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "REFUND",
+                                    "CANCELLATION",
+                                    "CONTESTATION"
+                                ]
+                            },
+                            "contestedBy": {
+                                "anyOf": [
+                                    {
+                                        "type": "string",
+                                        "enum": [
+                                            "ACQUIRER",
+                                            "CARD_BRAND",
+                                            "CARDHOLDER",
+                                            "ISSUER",
+                                            "OTHER"
+                                        ]
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "type"
+                        ],
+                        "additionalProperties": false
                     }
                 },
                 "required": [
@@ -204,6 +244,46 @@
                         "exclusiveMinimum": 0,
                         "maximum": 10000000000000,
                         "description": "Integer amount in cents"
+                    },
+                    "description": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                            },
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "REFUND",
+                                    "CANCELLATION",
+                                    "CONTESTATION"
+                                ]
+                            },
+                            "contestedBy": {
+                                "anyOf": [
+                                    {
+                                        "type": "string",
+                                        "enum": [
+                                            "ACQUIRER",
+                                            "CARD_BRAND",
+                                            "CARDHOLDER",
+                                            "ISSUER",
+                                            "OTHER"
+                                        ]
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "type"
+                        ],
+                        "additionalProperties": false
                     }
                 },
                 "required": [
@@ -255,6 +335,46 @@
                             "ISSUER",
                             "OTHER"
                         ]
+                    },
+                    "description": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                            },
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "REFUND",
+                                    "CANCELLATION",
+                                    "CONTESTATION"
+                                ]
+                            },
+                            "contestedBy": {
+                                "anyOf": [
+                                    {
+                                        "type": "string",
+                                        "enum": [
+                                            "ACQUIRER",
+                                            "CARD_BRAND",
+                                            "CARDHOLDER",
+                                            "ISSUER",
+                                            "OTHER"
+                                        ]
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ]
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "type"
+                        ],
+                        "additionalProperties": false
                     }
                 },
                 "required": [

@@ -6,6 +6,11 @@ type AdjustmentFields = {
     /** YYYY-MM-DD */
     adjustmentDate: string;
     amountCents: number;
+    description?: {
+        id: number;
+        type: "REFUND" | "CANCELLATION" | "CONTESTATION";
+        contestedBy?: "ACQUIRER" | "CARD_BRAND" | "CARDHOLDER" | "ISSUER" | "OTHER" | null;
+    };
 };
 
 /**

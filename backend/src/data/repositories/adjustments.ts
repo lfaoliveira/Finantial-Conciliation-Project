@@ -23,7 +23,7 @@ export const insertAdjustments = (
         rows.map((row) => row.adjustmentId),
         async () => {
             const created = await prisma.adjustment.createManyAndReturn({
-                data: rows.map(({ hash, ...item }) => ({
+                data: rows.map(({ hash, description: _description, ...item }) => ({
                     ...item,
                     tenantId,
                     payloadHash: hash,

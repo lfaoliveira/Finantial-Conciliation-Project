@@ -237,7 +237,10 @@ const adjustment = (type: string, adjustmentId: string, saleId: string, extra = 
 
 test("adjustments: cancellation and contestation; fields outside the type = 400", async () => {
     const r = await post("/v1/adjustments", [
-        adjustment("CONTESTATION", "T-A-1", "T-V-1", { contestedBy: "CARD_BRAND" }),
+        adjustment("CONTESTATION", "T-A-1", "T-V-1", {
+            contestedBy: "CARD_BRAND",
+            description: { id: 1, type: "CONTESTATION", contestedBy: "CARD_BRAND" },
+        }),
         adjustment("CANCELLATION", "T-A-2", "T-V-MISSING"),
     ]);
     assert.equal(r.status, 200);
@@ -248,6 +251,7 @@ test("adjustments: cancellation and contestation; fields outside the type = 400"
         [adjustment("CONTESTATION", "T-A-X", "T-V-1", { contestedBy: "BANK" }), "0.contestedBy"],
         [adjustment("CANCELLATION", "T-A-X", "T-V-1", { contestedBy: "ISSUER" }), "0.contestedBy"],
         [adjustment("ACCOUNTING", "T-A-X", "T-V-1"), "0.type"],
+        [adjustment("REFUND", "T-A-X", "T-V-1", { description: { id: "1", type: "REFUND" } }), "0.description.id"],
         [{ ...adjustment("REFUND", "T-A-X", "T-V-1"), saleId: undefined }, "0.saleId"],
     ];
     for (const [item, field] of cases) {
